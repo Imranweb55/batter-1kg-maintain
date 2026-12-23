@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Load Tracker</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0d6efd">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Load Tracker">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+  <style>
+    body { background:#f4f6f8; padding-bottom:30px; }
+    .form-control, .form-select, .btn { min-height:46px; }
+    .nav-pills .nav-link { padding:10px 2px; font-size:13px; }
+    #message { white-space:pre-wrap; font-size:13px; }
+  </style>
+</head>
+<body>
+<div class="container py-3" style="max-width:520px">
+
+  <div id="alert" class="alert d-none position-sticky top-0 shadow-sm" style="z-index:10"></div>
+
+  <button id="install" type="button" class="btn btn-warning w-100 mb-3 d-none">📲 Install app</button>
+  <div id="iosHint" class="alert alert-info d-none">To install on iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b>.</div>
+
+  <!-- PIN screen -->
+  <form id="loginBox" class="card card-body mt-5">
+    <h4 class="mb-3">Daily Load Tracker</h4>
+    <input id="pin" type="password" class="form-control mb-3" placeholder="Enter app PIN" required>
+    <button class="btn btn-primary">Open</button>
+  </form>
+
+  <div id="app" class="d-none">
+    <h5 id="title" class="mb-3"></h5>
+
+    <ul class="nav nav-pills nav-fill bg-white rounded mb-3 p-1">
+      <li class="nav-item"><button class="nav-link w-100 active" data-tab="load">Morning</button></li>
+      <li class="nav-item"><button class="nav-link w-100" data-tab="ret">Evening</button></li>
+      <li class="nav-item"><button class="nav-link w-100" data-tab="history">History</button></li>
+      <li class="nav-item"><button class="nav-link w-100" data-tab="report">Report</button></li>
+      <li class="nav-item"><button class="nav-link w-100" data-tab="settings">Settings</button></li>
+    </ul>
+
+    <!-- date + distributor, shared by Morning and Evening -->
+    <div id="pick" class="card card-body mb-3">
+      <label class="form-label">Date</label>
+      <input id="date" type="date" class="form-control mb-2">
+      <label class="form-label">Distributor</label>
+      <select id="dist" class="form-select mb-2"></select>
+      <div class="input-group">
+        <input id="newDist" class="form-control" placeholder="New distributor name">
+        <button id="addDist" class="btn btn-outline-primary">Add</button>
+      </div>
+    </div>
+
+    <!-- MORNING -->
+    <form id="tab-load" class="tab card card-body">
+      <div id="loadFields" class="row g-2 mb-3"></div>
+      <div class="form-text mb-2">Second trip on the same day? Enter the new total, not only the extra.</div>
+      <button class="btn btn-primary">Save morning load</button>
+    </form>
+
+    <!-- EVENING -->
+    <form id="tab-ret" class="tab card card-body d-none">
+      <div id="loadInfo" class="alert alert-secondary py-2"></div>
+      <div id="retFields"></div>
+      <h6>Money collected (Rs)</h6>
+      <div class="row g-2 mb-3">
+        <div class="col-6"><label class="form-label">Cash</label>
+          <input id="cash" type="number" inputmode="decimal" min="0" step="0.01" class="form-control calc"></div>
+        <div class="col-6"><label class="form-label">UPI</label>
+          <input id="upi" type="number" inputmode="decimal" min="0" step="0.01" class="form-control calc"></div>
+      </div>
+      <input id="notes" class="form-control mb-3" placeholder="Notes (optional)">
+      <div id="result"></div>
+      <button id="saveRet" class="btn btn-success">Save evening return</button>
+    </form>
+
+    <!-- HISTORY -->
+    <div id="tab-history" class="tab d-none">
+      <form id="filter" class="card card-body mb-3">
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label">From</label><input id="from" type="date" class="form-control" required></div>
+          <div class="col-6"><label class="form-label">To</label><input id="to" type="date" class="form-control" required></div>
+        </div>
+        <select id="histDist" class="form-select mb-2"></select>
+        <button class="btn btn-primary">Show</button>
+      </form>
+      <div id="histTotal"></div>
+      <div id="histList"></div>
+    </div>
+
+    <!-- REPORT -->
+    <div id="tab-report" class="tab d-none">
+      <div class="card card-body">
+        <label class="form-label">Report date</label>
+        <input id="reportDate" type="date" class="form-control mb-3">
+        <div id="pendingWarn" class="alert alert-warning d-none"></div>
+        <a id="wa" class="btn btn-success mb-2 d-none" target="_blank" rel="noopener">Send on WhatsApp</a>
+        <button id="copy" class="btn btn-outline-secondary mb-3 d-none">Copy message</button>
+        <div id="message" class="bg-light rounded p-2 d-none"></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <form id="tab-settings" class="tab card card-body d-none">
+      <h6>Prices (Rs)</h6>
+      <div id="priceFields" class="row g-2 mb-3"></div>
+      <div class="form-text mb-3">New prices apply to new morning entries. Saved entries keep their old price.</div>
+      <label class="form-label">Business name</label>
+      <input id="sBusiness" class="form-control mb-2" required>
+      <label class="form-label">WhatsApp number (with country code)</label>
+      <input id="sWhatsapp" type="tel" class="form-control mb-3" required>
+      <label class="form-label">New PIN (leave empty to keep)</label>
+      <input id="sNewPin" type="password" autocomplete="new-password" minlength="6" class="form-control mb-2">
+      <label class="form-label">Repeat new PIN</label>
+      <input id="sNewPin2" type="password" autocomplete="new-password" class="form-control mb-3">
+      <label class="form-label">Current PIN (needed to save)</label>
+      <input id="sCurrentPin" type="password" autocomplete="off" class="form-control mb-3" required>
+      <button class="btn btn-primary">Save settings</button>
+    </form>
+  </div>
+</div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbxcW5vvmoswEc3FIjsFXuqWZmKKid9Msa6JDvTRcE0NTveIvihz9ZbuUTkeWgrf6tfQgw/exec';
+let PIN = '', INIT = null, ENTRY = null, ticket = 0, reportTicket = 0;
+const $ = id => document.getElementById(id);
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function today() {
+  const d = new Date();
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function rs(n) { return '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN'); }
+
+function show(msg, type) {
+  const a = $('alert');
+  a.className = 'alert position-sticky top-0 shadow-sm alert-' + (type || 'info');
+  a.textContent = msg;
+  clearTimeout(a.timer);
+  if (type !== 'danger') a.timer = setTimeout(() => a.classList.add('d-none'), 3000);
+}
+
+// call a function in Apps Script
+async function server(fn, ...args) {
+  let out;
+  try {
+    // text/plain avoids the browser's CORS pre-check, which Apps Script cannot answer
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: [PIN, ...args] })
+    });
+    out = await res.json();
+  } catch (e) {
+    throw new Error('Cannot reach the server. Check internet and the Apps Script deployment.');
+  }
+  if (!out.ok) throw new Error(out.error);
+  return out.data;
+}
+function fail(e) { show(e.message || String(e), 'danger'); }
+
+async function busy(btn, work) {
+  btn.disabled = true;
+  try { await work(); } catch (e) { fail(e); }
+  btn.disabled = false;
+}
+
+/* ---------- login ---------- */
+$('loginBox').onsubmit = e => {
+  e.preventDefault();
+  PIN = $('pin').value;
+  busy(e.submitter, async () => {
+    INIT = await server('getInit');
+    $('loginBox').classList.add('d-none');
+    $('app').classList.remove('d-none');
+    $('alert').classList.add('d-none');
+    $('title').textContent = INIT.business;
+    buildFields();
+    $('date').value = $('reportDate').value = $('from').value = $('to').value = today();
+    fillDistributors(INIT.distributors);
+    loadEntry();
+  });
+};
+
+function fillDistributors(list, selected) {
+  const options = list.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  $('dist').innerHTML = options || '<option value="">Add a distributor first</option>';
+  $('histDist').innerHTML = '<option value="">All distributors</option>' + options;
+  if (selected) $('dist').value = selected;
+}
+
+$('addDist').onclick = e => busy(e.target, async () => {
+  const name = $('newDist').value.trim();
+  if (!name) return;
+  const list = await server('addDistributor', name);
+  const match = list.find(n => n.toLowerCase() === name.toLowerCase());
+  fillDistributors(list, match || list[list.length - 1]);
+  $('newDist').value = '';
+  loadEntry();
+});
+
+/* ---------- product boxes ---------- */
+function numberBox(id, label, extra) {
+  return `<div class="col-6"><label class="form-label" for="${id}">${esc(label)}</label>
+    <input id="${id}" type="number" inputmode="numeric" min="0" step="1" class="form-control" ${extra || ''}></div>`;
+}
+
+function buildFields() {
+  $('loadFields').innerHTML = INIT.products.map(p => numberBox('load_' + p.key, `${p.label} (${p.unit})`, 'placeholder="0"')).join('');
+  $('retFields').innerHTML = INIT.products.map(p => `
+    <div id="box_${p.key}">
+      <h6>${esc(p.label)} <small id="info_${p.key}" class="text-secondary"></small></h6>
+      <div class="row g-2 mb-3">${numberBox('sold_' + p.key, 'Sold')}${numberBox('ret_' + p.key, 'Returned')}</div>
+    </div>`).join('');
+  $('priceFields').innerHTML = INIT.products.map(p =>
+    `<div class="col-6"><label class="form-label">${esc(p.label)}</label>
+      <input id="price_${p.key}" type="number" inputmode="decimal" min="0.01" step="0.01" class="form-control" required></div>`).join('');
+  document.querySelectorAll('#tab-ret input').forEach(i => i.oninput = preview);
+}
+
+function fillSettings() {
+  $('tab-settings').reset();
+  INIT.products.forEach(p => $('price_' + p.key).value = INIT.prices[p.key]);
+  $('sBusiness').value = INIT.business;
+  $('sWhatsapp').value = INIT.whatsapp;
+}
+
+$('tab-settings').onsubmit = e => {
+  e.preventDefault();
+  if ($('sNewPin').value !== $('sNewPin2').value) { show('The two new PINs do not match', 'danger'); return; }
+  const prices = {};
+  INIT.products.forEach(p => prices[p.key] = $('price_' + p.key).value);
+  const newPin = $('sNewPin').value;
+  busy(e.submitter, async () => {
+    const data = { currentPin: $('sCurrentPin').value, newPin: newPin, prices: prices,
+                   business: $('sBusiness').value, whatsapp: $('sWhatsapp').value };
+    INIT = await server('saveSettings', data);
+    if (newPin) PIN = newPin;
+    $('title').textContent = INIT.business;
+    fillSettings();
+    show('Settings saved', 'success');
+  });
+};
+
+/* ---------- tabs ---------- */
+function openTab(name) {
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('d-none', t.id !== 'tab-' + name));
+  $('pick').classList.toggle('d-none', name !== 'load' && name !== 'ret');
+  if (name === 'history') loadHistory();
+  if (name === 'report') loadReport();
+  if (name === 'settings') fillSettings();
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => openTab(b.dataset.tab));
+
+/* ---------- load saved entry for date + distributor ---------- */
+async function loadEntry() {
+  const mine = ++ticket;
+  ENTRY = null;
+  $('tab-load').reset();
+  $('tab-ret').reset();
+  $('result').innerHTML = '';
+  $('saveRet').disabled = true;
+  $('loadInfo').textContent = 'Loading...';
+  if (!$('dist').value || !$('date').value) {
+    $('loadInfo').textContent = 'Select a date and distributor';
+    return;
+  }
+  try {
+    const entry = await server('getEntry', $('date').value, $('dist').value);
+    if (mine !== ticket) return;   // user already picked something else
+    ENTRY = entry;
+    fillEntry();
+  } catch (e) { fail(e); }
+}
+$('date').onchange = $('dist').onchange = loadEntry;
+
+function fillEntry() {
+  const r = ENTRY;
+  $('saveRet').disabled = !r;
+  INIT.products.forEach(p => {
+    const i = r && r.items[p.key];
+    // evening screen shows only what was loaded
+    $('box_' + p.key).classList.toggle('d-none', !i || !(i.load || i.sold || i.ret));
+    if (!i) return;
+    $('load_' + p.key).value = i.load;
+    $('info_' + p.key).textContent = `loaded ${i.load}, ₹${i.price} each`;
+    const empty = !(i.load || i.sold || i.ret);
+    $('sold_' + p.key).value = r.closed || empty ? i.sold : '';
+    $('ret_' + p.key).value = r.closed || empty ? i.ret : '';
+  });
+  if (!r) { $('loadInfo').textContent = 'No morning load saved for this date'; return; }
+  $('loadInfo').textContent = 'Enter sold and returned for each item';
+  if (r.closed) {
+    ['cash','upi','notes'].forEach(k => $(k).value = r[k]);
+    preview();
+  }
+}
+
+/* ---------- live calculation ---------- */
+function preview() {
+  $('result').innerHTML = '';
+  if (!ENTRY) return;
+  let html = '', expected = 0, mismatch = false;
+  for (const p of INIT.products) {
+    const i = ENTRY.items[p.key];
+    const sold = $('sold_' + p.key).value, ret = $('ret_' + p.key).value;
+    if (sold === '' || ret === '') return;
+    const miss = i.load - Number(sold) - Number(ret);
+    expected += (i.load - Number(ret)) * i.price;
+    if (miss > 0) html += `<div class="text-danger fw-bold">❌ ${miss} ${p.unit} of ${esc(p.label)} missing (${rs(miss * i.price)})</div>`;
+    if (miss < 0) html += `<div class="text-warning-emphasis fw-bold">⚠️ ${-miss} ${p.unit} of ${esc(p.label)} extra, check the count</div>`;
+    if (miss) mismatch = true;
+  }
+  const short = Math.round((expected - Number($('cash').value) - Number($('upi').value)) * 100) / 100;
+  if (!mismatch) html += '<div class="text-success fw-bold">✅ Counts match</div>';
+  html += `<div>To collect: <b>${rs(expected)}</b></div>`;
+  html += short > 0 ? `<div class="text-danger fw-bold">❌ ${rs(short)} money missing</div>`
+        : short < 0 ? `<div class="text-warning-emphasis fw-bold">⚠️ ${rs(-short)} extra money</div>`
+        : '<div class="text-success fw-bold">✅ Money correct</div>';
+  $('result').innerHTML = `<div class="alert alert-light border">${html}</div>`;
+}
+
+/* ---------- save ---------- */
+function formData(items) {
+  return { date: $('date').value, distributor: $('dist').value, items: items };
+}
+
+// stop the date / name being changed while saving
+function lockPick(on) { $('date').disabled = $('dist').disabled = on; }
+
+$('tab-load').onsubmit = e => {
+  e.preventDefault();
+  const items = {};
+  INIT.products.forEach(p => items[p.key] = { load: $('load_' + p.key).value || 0 });
+  const data = formData(items);
+  lockPick(true);
+  busy(e.submitter, async () => {
+    ENTRY = await server('saveLoad', data);
+    fillEntry();
+    show('Morning load saved', 'success');
+  }).then(() => lockPick(false));
+};
+
+$('tab-ret').onsubmit = e => {
+  e.preventDefault();
+  const items = {};
+  INIT.products.forEach(p => items[p.key] = { sold: $('sold_' + p.key).value, ret: $('ret_' + p.key).value });
+  const data = formData(items);
+  ['cash','upi','notes'].forEach(k => data[k] = $(k).value);
+  lockPick(true);
+  busy(e.submitter, async () => {
+    ENTRY = await server('saveReturn', data);
+    fillEntry();
+    show('Evening return saved', 'success');
+  }).then(() => lockPick(false));
+};
+
+/* ---------- history ---------- */
+$('filter').onsubmit = e => { e.preventDefault(); loadHistory(); };
+
+async function loadHistory() {
+  $('histTotal').innerHTML = '';
+  $('histList').textContent = 'Loading...';
+  try {
+    const rows = await server('getHistory', $('from').value, $('to').value, $('histDist').value);
+    if (!rows.length) { $('histList').textContent = 'No entries for these dates'; return; }
+    const closed = rows.filter(r => r.closed);
+    const sum = k => closed.reduce((a, r) => a + r[k], 0);
+    const itemSum = (key, k) => closed.reduce((a, r) => a + r.items[key][k], 0);
+    $('histTotal').innerHTML = `
+      <div class="card card-body mb-3 border-primary">
+        <b>Total (returned entries)</b>
+        ${INIT.products.map(p => `<div>${esc(p.label)}: loaded ${itemSum(p.key,'load')}, sold ${itemSum(p.key,'sold')}, return ${itemSum(p.key,'ret')}, missing ${itemSum(p.key,'missing')}</div>`).join('')}
+        <div>To collect ${rs(sum('expected'))}, collected ${rs(sum('collected'))}</div>
+        <div class="fw-bold ${sum('short') > 0 ? 'text-danger' : 'text-success'}">Short: ${rs(sum('short'))}</div>
+      </div>`;
+    $('histList').innerHTML = rows.map((r, i) => `
+      <div class="card card-body mb-2">
+        <div class="d-flex justify-content-between">
+          <b>${esc(r.distributor)}</b><span>${r.date.split('-').reverse().join('-')}</span>
+        </div>
+        ${INIT.products.filter(p => r.items[p.key].load).map(p => {
+          const i = r.items[p.key];
+          return `<div>${esc(p.label)}: ${i.load} loaded${r.closed ? `, ${i.sold} sold, ${i.ret} return, ${i.missing} missing` : ''}</div>`;
+        }).join('')}
+        <div class="d-flex justify-content-between align-items-center mt-2">
+          ${!r.closed ? '<span class="badge text-bg-warning">Not returned</span>'
+            : r.short > 0 ? `<span class="badge text-bg-danger">${rs(r.short)} missing</span>`
+            : r.short < 0 ? `<span class="badge text-bg-info">${rs(-r.short)} extra</span>`
+            : '<span class="badge text-bg-success">Money correct</span>'}
+          <button class="btn btn-sm btn-outline-primary" data-edit="${i}">Open</button>
+        </div>
+      </div>`).join('');
+    document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+      const r = rows[b.dataset.edit];
+      $('date').value = r.date;
+      $('dist').value = r.distributor;
+      openTab('ret');
+      loadEntry();
+    });
+  } catch (e) { $('histList').textContent = ''; fail(e); }
+}
+
+/* ---------- WhatsApp report ----------
+   The link is prepared before the tap, so the phone does not block it. */
+async function loadReport() {
+  const mine = ++reportTicket;
+  ['wa','copy','message','pendingWarn'].forEach(k => $(k).classList.add('d-none'));
+  $('wa').removeAttribute('href');
+  try {
+    const r = await server('getReport', $('reportDate').value);
+    if (mine !== reportTicket) return;
+    $('wa').href = r.url;
+    $('message').textContent = r.message;
+    ['wa','copy','message'].forEach(k => $(k).classList.remove('d-none'));
+    if (r.pending.length) {
+      $('pendingWarn').textContent = 'Not returned yet: ' + r.pending.join(', ');
+      $('pendingWarn').classList.remove('d-none');
+    }
+  } catch (e) { if (mine === reportTicket) fail(e); }
+}
+$('reportDate').onchange = loadReport;
+
+$('copy').onclick = () => navigator.clipboard.writeText($('message').textContent)
+  .then(() => show('Copied', 'success'))
+  .catch(() => show('Press and hold the message to copy it', 'warning'));
+
+/* ---------- install as app (PWA) ---------- */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installEvent = e;
+  $('install').classList.remove('d-none');
+});
+$('install').onclick = async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  await installEvent.userChoice;
+  installEvent = null;
+  $('install').classList.add('d-none');
+};
+window.addEventListener('appinstalled', () => $('install').classList.add('d-none'));
+
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !installed) $('iosHint').classList.remove('d-none');
+</script>
+</body>
+</html>
