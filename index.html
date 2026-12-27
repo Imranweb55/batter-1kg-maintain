@@ -38,8 +38,9 @@
 
   <form id="loginBox" class="card card-body mt-5">
     <h4 class="mb-3">Daily Load Tracker</h4>
-    <input id="pin" type="password" class="form-control mb-3" placeholder="Enter app PIN" required>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" autofocus class="form-control mb-3" placeholder="Enter app PIN" required>
     <button class="btn btn-primary">Open</button>
+    <button id="abc" type="button" class="btn btn-link btn-sm mt-2">My PIN has letters</button>
   </form>
 
   <div id="app" class="d-none">
@@ -131,12 +132,12 @@
       <input id="sBusiness" class="form-control mb-2" required>
       <label class="form-label">WhatsApp number (with country code)</label>
       <input id="sWhatsapp" type="tel" class="form-control mb-3" required>
-      <label class="form-label">New PIN (leave empty to keep)</label>
-      <input id="sNewPin" type="password" autocomplete="new-password" minlength="6" class="form-control mb-2">
+      <label class="form-label">New PIN, numbers only (leave empty to keep)</label>
+      <input id="sNewPin" type="password" inputmode="numeric" pattern="[0-9]*" title="Numbers only" autocomplete="new-password" minlength="6" class="form-control mb-2">
       <label class="form-label">Repeat new PIN</label>
-      <input id="sNewPin2" type="password" autocomplete="new-password" class="form-control mb-3">
+      <input id="sNewPin2" type="password" inputmode="numeric" autocomplete="new-password" class="form-control mb-3">
       <label class="form-label">Current PIN (needed to save)</label>
-      <input id="sCurrentPin" type="password" autocomplete="off" class="form-control mb-3" required>
+      <input id="sCurrentPin" type="password" inputmode="numeric" autocomplete="off" class="form-control mb-3" required>
       <button class="btn btn-primary">Save settings</button>
     </form>
   </div>
@@ -191,6 +192,12 @@ async function busy(btn, work) {
 }
 
 /* ---------- login ---------- */
+// switches to the normal keyboard for an old PIN with letters
+$('abc').onclick = () => {
+  ['pin','sCurrentPin'].forEach(k => $(k).inputMode = 'text');
+  $('pin').blur();
+  $('pin').focus();
+};
 $('loginBox').onsubmit = e => {
   e.preventDefault();
   PIN = $('pin').value;
@@ -311,14 +318,16 @@ function fillEntry() {
   (e ? e.items : [null]).forEach(i => addRow('loadItems', i, true));
   loadTotal();
   $('saveRet').disabled = !e;
-  $('loadInfo').textContent = e ? 'Enter sold and returned for each product' : 'No morning load saved for this date';
+  $('loadInfo').textContent = e ? 'Type the returned quantity. Sold is calculated for you. Change Sold only if some stock is missing.' : 'No morning load saved for this date';
   const started = e && (e.closed || e.collected || e.items.some(i => i.sold || i.ret));
   $('retItems').innerHTML = !e ? '' : e.items.map((i, n) => `
     <div class="item">
       <div class="d-flex justify-content-between mb-1"><b>${esc(i.name)}</b><small>loaded ${i.load} × ${rs(i.price)}</small></div>
       <div class="row g-2">
-        <div class="col-6"><input id="sold_${n}" type="number" inputmode="numeric" min="0" step="1" class="form-control" placeholder="Sold" aria-label="Sold" required></div>
-        <div class="col-6"><input id="ret_${n}" type="number" inputmode="numeric" min="0" step="1" class="form-control" placeholder="Returned" aria-label="Returned" required></div>
+        <div class="col-6"><small>Returned (type here)</small>
+          <input id="ret_${n}" data-ret="${n}" type="number" inputmode="numeric" min="0" max="${i.load}" step="1" class="form-control" required></div>
+        <div class="col-6"><small>Sold (automatic)</small>
+          <input id="sold_${n}" type="number" inputmode="numeric" min="0" step="1" class="form-control bg-success-subtle fw-bold" required></div>
       </div>
     </div>`).join('');
   if (!started) return;
@@ -334,11 +343,11 @@ function table(items, closed) {
   const rows = items.map(i => `
     <tr class="${closed && i.missing > 0 ? 'table-danger' : closed && i.missing < 0 ? 'table-warning' : ''}">
       <td>${esc(i.name)}<br><small class="text-secondary">${rs(i.price)}</small></td>
-      <td>${i.load}</td><td>${closed ? i.sold : '-'}</td><td>${closed ? i.ret : '-'}</td>
-      <td class="fw-bold">${closed ? i.missing : '-'}</td>
+      <td>${i.load}</td><td>${closed ? i.ret : '-'}</td><td>${closed ? i.sold : '-'}</td>
+      <td class="fw-bold">${!closed ? '-' : i.missing > 0 ? i.missing + ' short' : i.missing < 0 ? -i.missing + ' extra' : '0'}</td>
     </tr>`).join('');
   return `<table class="table table-bordered align-middle report">
-    <thead><tr><th>Product</th><th>Load</th><th>Sold</th><th>Return</th><th>Miss</th></tr></thead>
+    <thead><tr><th>Product</th><th>Loaded</th><th>Return</th><th>Sold</th><th>Short / Extra</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
 }
 
@@ -355,7 +364,7 @@ function moneyBoxes(expected, collected, short) {
 function entryCard(e, n) {
   return `<div class="card card-body mb-3">
     <div class="d-flex justify-content-between align-items-center mb-2">
-      <div><b>👤 ${esc(e.distributor)}</b><br><small class="text-secondary">📅 ${niceDate(e.date)}</small></div>
+      <div><b class="fs-5">👤 ${esc(e.distributor)}</b><br><small class="text-secondary">📅 ${niceDate(e.date)}</small></div>
       <span class="badge ${e.closed ? 'text-bg-success' : 'text-bg-warning'}">${e.closed ? 'Returned' : 'Not returned'}</span>
     </div>
     ${table(e.items, e.closed)}
@@ -367,7 +376,9 @@ function entryCard(e, n) {
 
 function totalCard(entries) {
   const closed = entries.filter(e => e.closed);
-  if (!closed.length) return '';
+  // with one entry, its own card already shows everything
+  if (closed.length < 2) return '';
+  const names = [...new Set(closed.map(e => e.distributor))].join(', ');
   const totals = new Map();
   closed.forEach(e => e.items.forEach(i => {
     const key = i.name.toLowerCase() + '|' + i.price;
@@ -377,7 +388,7 @@ function totalCard(entries) {
   }));
   const sum = k => money(closed.reduce((a, e) => a + e[k], 0));
   return `<div class="card card-body mb-3 border border-2 border-primary">
-    <b class="mb-2">📊 Total of returned entries</b>
+    <b class="mb-2">📊 Total of ${closed.length} entries: ${esc(names)}</b>
     ${table([...totals.values()], true)}
     ${moneyBoxes(sum('expected'), sum('collected'), sum('short'))}
     <small class="mt-2">Cash ${rs(sum('cash'))} · UPI ${rs(sum('upi'))}</small>
@@ -397,7 +408,15 @@ function preview() {
   const collected = money(Number($('cash').value) + Number($('upi').value));
   $('result').innerHTML = table(items, true) + moneyBoxes(expected, collected, money(expected - collected)) + '<div class="mb-3"></div>';
 }
-$('tab-ret').addEventListener('input', preview);
+$('tab-ret').addEventListener('input', ev => {
+  const n = ev.target.dataset.ret;
+  if (n !== undefined && ENTRY) {
+    const left = ENTRY.items[n].load - Number(ev.target.value);
+    // blank if nothing typed, or if more is returned than was loaded
+    $('sold_' + n).value = ev.target.value === '' || left < 0 ? '' : left;
+  }
+  preview();
+});
 
 /* ---------- save ---------- */
 function lockPick(on) { $('date').disabled = $('dist').disabled = on; }
