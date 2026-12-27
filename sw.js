@@ -1,5 +1,5 @@
 // Keeps the app screen available. Sheet data is never stored here.
-const CACHE = 'load-tracker-v1';
+const CACHE = 'load-tracker-v2';
 const BOOTSTRAP = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css';
 const FILES = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', BOOTSTRAP];
 
